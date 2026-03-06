@@ -3,6 +3,7 @@ import { createServer } from "./server.js";
 import { TaskQueue } from "./queue/task-queue.js";
 import { AgentPool } from "./agents/agent-pool.js";
 import { LLMHub } from "./llm/hub.js";
+import { Council } from "./llm/council.js";
 import { ProxyManager } from "./tools/proxy-manager.js";
 import { BrowserTool } from "./tools/browser.js";
 import { ScraplingTool } from "./tools/scrapling.js";
@@ -26,6 +27,9 @@ async function main() {
   await taskQueue.initialize();
 
   const llmHub = new LLMHub();
+  const council = new Council(llmHub);
+  logger.info(`Council initialized with ${llmHub.getAvailableProviders().length} providers`);
+
   const proxyManager = new ProxyManager();
   await proxyManager.initialize();
 
@@ -73,6 +77,8 @@ async function main() {
     db,
     wsNotifier,
     costTracker,
+    council,
+    llmHub,
   });
 
   // Connect WebSocket notifier to server

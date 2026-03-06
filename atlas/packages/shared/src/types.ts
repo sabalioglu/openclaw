@@ -2,7 +2,7 @@ export type TaskStatus = "pending" | "queued" | "running" | "waiting_approval" |
 export type TaskPriority = "critical" | "high" | "medium" | "low";
 export type AgentType = "coder" | "browser" | "scraper" | "marketing" | "leadgen" | "deploy" | "research" | "custom";
 export type ScrapingEngine = "playwright" | "scrapling" | "auto";
-export type LLMProvider = "anthropic" | "openai" | "google" | "local";
+export type LLMProvider = "anthropic" | "openai" | "google" | "groq" | "deepseek" | "alibaba" | "local";
 export type NotificationChannel = "telegram" | "whatsapp" | "web" | "all";
 export type ApprovalStatus = "pending" | "approved" | "rejected" | "auto_approved";
 
@@ -226,4 +226,34 @@ export interface ProxyCostTracker {
   totalCostUsd: number;
   requestCount: number;
   sessionStart: Date;
+}
+
+// --- Council (Mixture of Thoughts) types ---
+
+export interface CouncilMember {
+  provider: LLMProvider;
+  model: string;
+  role: string; // e.g. "architect", "critic", "optimizer", "security"
+}
+
+export interface CouncilOpinion {
+  member: CouncilMember;
+  opinion: string;
+  confidence: number; // 0-100
+  keyPoints: string[];
+  risks: string[];
+  cost: number;
+  tokensUsed: number;
+  latencyMs: number;
+}
+
+export interface CouncilVerdict {
+  taskDescription: string;
+  opinions: CouncilOpinion[];
+  synthesizedPlan: string;
+  consensusScore: number; // 0-100, how much agreement
+  totalCost: number;
+  totalTokens: number;
+  synthesizedBy: CouncilMember;
+  timestamp: Date;
 }

@@ -8,6 +8,8 @@ import type { AgentPool } from "./agents/agent-pool.js";
 import type { NotificationRouter } from "./notifications/router.js";
 import type { WebSocketNotifier } from "./notifications/websocket.js";
 import type { CostTracker } from "./tools/cost-tracker.js";
+import type { Council } from "./llm/council.js";
+import type { LLMHub } from "./llm/hub.js";
 import type { Database } from "./db.js";
 import { logger } from "./logger.js";
 
@@ -18,6 +20,8 @@ interface ServerDeps {
   db: Database;
   wsNotifier: WebSocketNotifier;
   costTracker?: CostTracker;
+  council?: Council;
+  llmHub?: LLMHub;
 }
 
 export function createServer(deps: ServerDeps) {
@@ -200,6 +204,34 @@ export function createServer(deps: ServerDeps) {
     } catch (err: any) {
       res.status(500).json({ error: err.message });
     }
+  });
+
+  // ---- Council API (Mixture of Thoughts) ----
+  app.post("/api/council/deliberate", async (req, res) => {
+    if (!deps.council) return res.status(503).json({ error: "Council not available" });
+    try {
+      const { task, context, mode } = req.body;
+      if (!task) return res.status(400).json({ error: "task is required" });
+
+      let verdict;
+      if (mode === "quick") {
+        verdict = await deps.council.quickDeliberate(task, context);
+      } else if (mode === "deep") {
+        verdict = await deps.council.deepDeliberate(task, context);
+      } else {
+        verdict = await deps.council.deliberate(task, context);
+      }
+
+      res.json({ success: true, verdict });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  // ---- LLM Providers API ----
+  app.get("/api/llm/providers", (_req, res) => {
+    const providers = deps.llmHub?.getAvailableProviders() || [];
+    res.json({ providers, count: providers.length });
   });
 
   // ---- Health ----

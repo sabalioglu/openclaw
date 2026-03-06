@@ -26,19 +26,47 @@ export const LLM_MODELS = {
   google: {
     powerful: "gemini-2.5-pro",
     balanced: "gemini-2.5-flash",
-    fast: "gemini-2.5-flash",
+    fast: "gemini-2.0-flash",
+  },
+  groq: {
+    powerful: "llama-3.3-70b-versatile",
+    balanced: "llama-3.1-8b-instant",
+    fast: "llama-3.1-8b-instant",
+  },
+  deepseek: {
+    powerful: "deepseek-reasoner",
+    balanced: "deepseek-chat",
+    fast: "deepseek-chat",
+  },
+  alibaba: {
+    powerful: "qwen-plus",
+    balanced: "qwen-turbo",
+    fast: "qwen-turbo",
   },
 } as const;
 
-export const COST_PER_1K_TOKENS = {
+export const COST_PER_1K_TOKENS: Record<string, { input: number; output: number }> = {
+  // Anthropic (Claude) - primary brain
   "claude-opus-4-6": { input: 0.015, output: 0.075 },
   "claude-sonnet-4-6": { input: 0.003, output: 0.015 },
   "claude-haiku-4-5-20251001": { input: 0.0008, output: 0.004 },
+  // OpenAI (optional)
   "gpt-4o": { input: 0.005, output: 0.015 },
   "gpt-4o-mini": { input: 0.00015, output: 0.0006 },
+  // Google Gemini
   "gemini-2.5-pro": { input: 0.00125, output: 0.005 },
   "gemini-2.5-flash": { input: 0.00015, output: 0.0006 },
-} as const;
+  "gemini-2.0-flash": { input: 0.0001, output: 0.0004 },
+  // Groq (free tier / very cheap)
+  "llama-3.3-70b-versatile": { input: 0.00059, output: 0.00079 },
+  "llama-3.1-8b-instant": { input: 0.00005, output: 0.00008 },
+  // DeepSeek
+  "deepseek-reasoner": { input: 0.00055, output: 0.00219 },
+  "deepseek-chat": { input: 0.00014, output: 0.00028 },
+  // Alibaba (Qwen via DashScope / Alibaba Coding Plan)
+  "qwen-plus": { input: 0.0004, output: 0.0012 },
+  "qwen-turbo": { input: 0.0001, output: 0.0003 },
+};
 
 export const AUTONOMY_THRESHOLDS = {
   AUTO_APPROVE_ALL: 100,

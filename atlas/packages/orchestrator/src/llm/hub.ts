@@ -29,26 +29,73 @@ interface LLMResponse {
   provider: LLMProvider;
 }
 
+export type { LLMRequest, LLMToolDef, LLMResponse };
+
 export class LLMHub {
   private anthropic: Anthropic | null = null;
   private openai: OpenAI | null = null;
   private google: GoogleGenerativeAI | null = null;
+  private groq: OpenAI | null = null;
+  private deepseek: OpenAI | null = null;
+  private alibaba: OpenAI | null = null;
 
   constructor() {
+    // Claude - primary brain, always first priority
     if (process.env.ANTHROPIC_API_KEY) {
       this.anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
     }
+
+    // OpenAI (optional)
     if (process.env.OPENAI_API_KEY) {
       this.openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
     }
+
+    // Google Gemini
     if (process.env.GOOGLE_AI_API_KEY) {
       this.google = new GoogleGenerativeAI(process.env.GOOGLE_AI_API_KEY);
     }
-    logger.info("LLM Hub initialized", {
-      anthropic: !!this.anthropic,
-      openai: !!this.openai,
-      google: !!this.google,
-    });
+
+    // Groq - ultra fast inference (OpenAI-compatible)
+    if (process.env.GROQ_API_KEY) {
+      this.groq = new OpenAI({
+        apiKey: process.env.GROQ_API_KEY,
+        baseURL: "https://api.groq.com/openai/v1",
+      });
+    }
+
+    // DeepSeek - reasoning specialist (OpenAI-compatible)
+    if (process.env.DEEPSEEK_API_KEY) {
+      this.deepseek = new OpenAI({
+        apiKey: process.env.DEEPSEEK_API_KEY,
+        baseURL: "https://api.deepseek.com",
+      });
+    }
+
+    // Alibaba / DashScope - Qwen models (OpenAI-compatible)
+    if (process.env.ALIBABA_API_KEY) {
+      this.alibaba = new OpenAI({
+        apiKey: process.env.ALIBABA_API_KEY,
+        baseURL: process.env.ALIBABA_BASE_URL || "https://dashscope-intl.aliyuncs.com/compatible-mode/v1",
+      });
+    }
+
+    const available = this.getAvailableProviders();
+    logger.info(`LLM Hub initialized with ${available.length} providers: ${available.join(", ")}`);
+  }
+
+  getAvailableProviders(): LLMProvider[] {
+    const providers: LLMProvider[] = [];
+    if (this.anthropic) providers.push("anthropic");
+    if (this.openai) providers.push("openai");
+    if (this.google) providers.push("google");
+    if (this.groq) providers.push("groq");
+    if (this.deepseek) providers.push("deepseek");
+    if (this.alibaba) providers.push("alibaba");
+    return providers;
+  }
+
+  isProviderAvailable(provider: LLMProvider): boolean {
+    return this.getAvailableProviders().includes(provider);
   }
 
   async chat(request: LLMRequest): Promise<LLMResponse> {
@@ -58,15 +105,24 @@ export class LLMHub {
       case "anthropic":
         return this.chatAnthropic(request);
       case "openai":
-        return this.chatOpenAI(request);
+        return this.chatOpenAICompatible(this.openai, "openai", request);
       case "google":
         return this.chatGoogle(request);
+      case "groq":
+        return this.chatOpenAICompatible(this.groq, "groq", request);
+      case "deepseek":
+        return this.chatOpenAICompatible(this.deepseek, "deepseek", request);
+      case "alibaba":
+        return this.chatOpenAICompatible(this.alibaba, "alibaba", request);
       default:
         throw new Error(`Unsupported provider: ${provider}`);
     }
   }
 
-  // Auto-select best provider based on task complexity
+  /**
+   * Smart routing: Claude is always preferred for complex tasks.
+   * Gemini Flash / Groq for speed. DeepSeek for reasoning. Alibaba as fallback.
+   */
   async smartChat(
     messages: LLMMessage[],
     options: {
@@ -76,51 +132,45 @@ export class LLMHub {
     } = {}
   ): Promise<LLMResponse> {
     const { complexity = "medium", tools, maxTokens } = options;
-
-    // Route to best model based on complexity
-    let provider: LLMProvider;
-    let model: string;
-
-    if (complexity === "high") {
-      // Use Claude Opus for complex tasks
-      if (this.anthropic) {
-        provider = "anthropic";
-        model = LLM_MODELS.anthropic.powerful;
-      } else if (this.openai) {
-        provider = "openai";
-        model = LLM_MODELS.openai.powerful;
-      } else {
-        provider = "google";
-        model = LLM_MODELS.google.powerful;
-      }
-    } else if (complexity === "low") {
-      // Use cheapest available for simple tasks
-      if (this.google) {
-        provider = "google";
-        model = LLM_MODELS.google.fast;
-      } else if (this.openai) {
-        provider = "openai";
-        model = LLM_MODELS.openai.fast;
-      } else {
-        provider = "anthropic";
-        model = LLM_MODELS.anthropic.fast;
-      }
-    } else {
-      // Balanced
-      if (this.anthropic) {
-        provider = "anthropic";
-        model = LLM_MODELS.anthropic.balanced;
-      } else if (this.openai) {
-        provider = "openai";
-        model = LLM_MODELS.openai.balanced;
-      } else {
-        provider = "google";
-        model = LLM_MODELS.google.balanced;
-      }
-    }
-
+    const { provider, model } = this.selectModel(complexity);
     return this.chat({ provider, model, messages, tools, maxTokens });
   }
+
+  /**
+   * Select the best available model for a given complexity level.
+   * Priority: Claude > Gemini > DeepSeek > Groq > Alibaba > OpenAI
+   */
+  selectModel(complexity: "high" | "medium" | "low"): { provider: LLMProvider; model: string } {
+    if (complexity === "high") {
+      // Complex tasks: Claude Opus > Gemini Pro > DeepSeek Reasoner
+      if (this.anthropic) return { provider: "anthropic", model: LLM_MODELS.anthropic.powerful };
+      if (this.google) return { provider: "google", model: LLM_MODELS.google.powerful };
+      if (this.deepseek) return { provider: "deepseek", model: LLM_MODELS.deepseek.powerful };
+      if (this.openai) return { provider: "openai", model: LLM_MODELS.openai.powerful };
+      if (this.alibaba) return { provider: "alibaba", model: LLM_MODELS.alibaba.powerful };
+      if (this.groq) return { provider: "groq", model: LLM_MODELS.groq.powerful };
+    } else if (complexity === "low") {
+      // Simple/fast tasks: Groq (ultra fast) > Gemini Flash > Alibaba > Haiku
+      if (this.groq) return { provider: "groq", model: LLM_MODELS.groq.fast };
+      if (this.google) return { provider: "google", model: LLM_MODELS.google.fast };
+      if (this.alibaba) return { provider: "alibaba", model: LLM_MODELS.alibaba.fast };
+      if (this.anthropic) return { provider: "anthropic", model: LLM_MODELS.anthropic.fast };
+      if (this.deepseek) return { provider: "deepseek", model: LLM_MODELS.deepseek.fast };
+      if (this.openai) return { provider: "openai", model: LLM_MODELS.openai.fast };
+    } else {
+      // Balanced: Claude Sonnet > Gemini Flash > DeepSeek Chat > Groq
+      if (this.anthropic) return { provider: "anthropic", model: LLM_MODELS.anthropic.balanced };
+      if (this.google) return { provider: "google", model: LLM_MODELS.google.balanced };
+      if (this.deepseek) return { provider: "deepseek", model: LLM_MODELS.deepseek.balanced };
+      if (this.groq) return { provider: "groq", model: LLM_MODELS.groq.balanced };
+      if (this.alibaba) return { provider: "alibaba", model: LLM_MODELS.alibaba.balanced };
+      if (this.openai) return { provider: "openai", model: LLM_MODELS.openai.balanced };
+    }
+
+    throw new Error("No LLM provider configured");
+  }
+
+  // --- Anthropic (Claude) - first-class citizen ---
 
   private async chatAnthropic(request: LLMRequest): Promise<LLMResponse> {
     if (!this.anthropic) throw new Error("Anthropic not configured");
@@ -172,25 +222,28 @@ export class LLMHub {
       outputTokens: response.usage.output_tokens,
     };
 
-    const costEntry = COST_PER_1K_TOKENS[model as keyof typeof COST_PER_1K_TOKENS];
-    const cost = costEntry
-      ? (usage.inputTokens / 1000) * costEntry.input + (usage.outputTokens / 1000) * costEntry.output
-      : 0;
-
     return {
       content: textContent && textContent.type === "text" ? textContent.text : "",
       toolCalls: toolCalls.length > 0 ? toolCalls : undefined,
       usage,
-      cost,
+      cost: this.calculateCost(model, usage),
       model,
       provider: "anthropic",
     };
   }
 
-  private async chatOpenAI(request: LLMRequest): Promise<LLMResponse> {
-    if (!this.openai) throw new Error("OpenAI not configured");
+  // --- OpenAI-compatible providers (OpenAI, Groq, DeepSeek, Alibaba) ---
 
-    const model = request.model || LLM_MODELS.openai.balanced;
+  private async chatOpenAICompatible(
+    client: OpenAI | null,
+    provider: LLMProvider,
+    request: LLMRequest
+  ): Promise<LLMResponse> {
+    if (!client) throw new Error(`${provider} not configured`);
+
+    const modelsForProvider = LLM_MODELS[provider as keyof typeof LLM_MODELS];
+    const model = request.model || (modelsForProvider as any)?.balanced || "gpt-4o-mini";
+
     const messages = request.messages.map((m) => ({
       role: m.role as "system" | "user" | "assistant",
       content: m.content,
@@ -214,7 +267,7 @@ export class LLMHub {
       }));
     }
 
-    const response = await this.openai.chat.completions.create(params);
+    const response = await client.chat.completions.create(params);
     const choice = response.choices[0];
 
     const toolCalls: ToolCall[] =
@@ -229,20 +282,17 @@ export class LLMHub {
       outputTokens: response.usage?.completion_tokens || 0,
     };
 
-    const costEntry = COST_PER_1K_TOKENS[model as keyof typeof COST_PER_1K_TOKENS];
-    const cost = costEntry
-      ? (usage.inputTokens / 1000) * costEntry.input + (usage.outputTokens / 1000) * costEntry.output
-      : 0;
-
     return {
       content: choice.message.content || "",
       toolCalls: toolCalls.length > 0 ? toolCalls : undefined,
       usage,
-      cost,
+      cost: this.calculateCost(model, usage),
       model,
-      provider: "openai",
+      provider,
     };
   }
+
+  // --- Google Gemini ---
 
   private async chatGoogle(request: LLMRequest): Promise<LLMResponse> {
     if (!this.google) throw new Error("Google AI not configured");
@@ -271,17 +321,20 @@ export class LLMHub {
       outputTokens: result.response.usageMetadata?.candidatesTokenCount || 0,
     };
 
-    const costEntry = COST_PER_1K_TOKENS[model as keyof typeof COST_PER_1K_TOKENS];
-    const cost = costEntry
-      ? (usage.inputTokens / 1000) * costEntry.input + (usage.outputTokens / 1000) * costEntry.output
-      : 0;
-
     return {
       content: result.response.text(),
       usage,
-      cost,
+      cost: this.calculateCost(model, usage),
       model,
       provider: "google",
     };
+  }
+
+  // --- Cost calculation ---
+
+  private calculateCost(model: string, usage: { inputTokens: number; outputTokens: number }): number {
+    const costEntry = COST_PER_1K_TOKENS[model];
+    if (!costEntry) return 0;
+    return (usage.inputTokens / 1000) * costEntry.input + (usage.outputTokens / 1000) * costEntry.output;
   }
 }

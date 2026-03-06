@@ -14,6 +14,9 @@ import { MarketingAgent } from "./marketing-agent.js";
 import { LeadGenAgent } from "./leadgen-agent.js";
 import { DeployAgent } from "./deploy-agent.js";
 import { ResearchAgent } from "./research-agent.js";
+import { ScraperAgent } from "./scraper-agent.js";
+import type { ScraplingTool } from "../tools/scrapling.js";
+import type { CostTracker } from "../tools/cost-tracker.js";
 import { logger } from "../logger.js";
 
 interface AgentPoolDeps {
@@ -23,6 +26,8 @@ interface AgentPoolDeps {
   proxyManager: ProxyManager;
   notificationRouter: NotificationRouter;
   db: Database;
+  scraplingTool: ScraplingTool;
+  costTracker: CostTracker;
 }
 
 export class AgentPool {
@@ -125,6 +130,12 @@ export class AgentPool {
         return new CoderAgent(baseDeps);
       case "browser":
         return new BrowserAgent(baseDeps);
+      case "scraper":
+        return new ScraperAgent({
+          ...baseDeps,
+          scraplingTool: this.deps.scraplingTool,
+          costTracker: this.deps.costTracker,
+        });
       case "marketing":
         return new MarketingAgent(baseDeps);
       case "leadgen":

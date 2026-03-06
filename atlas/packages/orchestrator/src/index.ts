@@ -5,6 +5,8 @@ import { AgentPool } from "./agents/agent-pool.js";
 import { LLMHub } from "./llm/hub.js";
 import { ProxyManager } from "./tools/proxy-manager.js";
 import { BrowserTool } from "./tools/browser.js";
+import { ScraplingTool } from "./tools/scrapling.js";
+import { CostTracker } from "./tools/cost-tracker.js";
 import { TelegramNotifier } from "./notifications/telegram.js";
 import { WhatsAppNotifier } from "./notifications/whatsapp.js";
 import { WebSocketNotifier } from "./notifications/websocket.js";
@@ -29,6 +31,14 @@ async function main() {
 
   const browserTool = new BrowserTool(proxyManager);
 
+  // Initialize scraping tools
+  const costTracker = new CostTracker(db);
+  await costTracker.initialize();
+
+  const scraplingTool = new ScraplingTool(proxyManager, costTracker);
+  const scraplingHealthy = await scraplingTool.healthCheck();
+  logger.info(`Scrapling service: ${scraplingHealthy ? "OK" : "not available (will retry on demand)"}`);
+
   // Initialize notification channels
   const telegramNotifier = new TelegramNotifier();
   const whatsappNotifier = new WhatsAppNotifier();
@@ -48,6 +58,8 @@ async function main() {
     proxyManager,
     notificationRouter,
     db,
+    scraplingTool,
+    costTracker,
   });
 
   // Initialize cron scheduler
@@ -60,6 +72,7 @@ async function main() {
     notificationRouter,
     db,
     wsNotifier,
+    costTracker,
   });
 
   // Connect WebSocket notifier to server

@@ -41,7 +41,31 @@ app.post("/browse", async (req, res) => {
     });
 
     const page = await context.newPage();
-    await page.goto(url, { waitUntil: "domcontentloaded", timeout: 30000 });
+
+    // Anti-detection: remove webdriver flag, randomize fingerprints
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "webdriver", { get: () => false });
+      // Canvas fingerprint noise
+      const origToDataURL = HTMLCanvasElement.prototype.toDataURL;
+      HTMLCanvasElement.prototype.toDataURL = function (type) {
+        if (type === "image/png") {
+          const ctx = this.getContext("2d");
+          if (ctx) ctx.globalAlpha = 1 - Math.random() * 0.01;
+        }
+        return origToDataURL.apply(this, arguments);
+      };
+      // WebGL vendor masking
+      const origGetParam = WebGLRenderingContext.prototype.getParameter;
+      WebGLRenderingContext.prototype.getParameter = function (param) {
+        if (param === 37445) return "Intel Inc.";
+        if (param === 37446) return "Intel Iris OpenGL Engine";
+        return origGetParam.apply(this, arguments);
+      };
+    });
+
+    // Extended timeout for Cloudflare-protected sites (default 10 min)
+    const pageTimeout = req.body.timeout || 600000;
+    await page.goto(url, { waitUntil: "domcontentloaded", timeout: pageTimeout });
 
     if (waitFor) {
       await page.waitForSelector(waitFor, { timeout: 10000 }).catch(() => {});

@@ -4,7 +4,7 @@ export const CreateTaskSchema = z.object({
   title: z.string().min(1),
   description: z.string(),
   priority: z.enum(["critical", "high", "medium", "low"]).default("medium"),
-  agentType: z.enum(["coder", "browser", "marketing", "leadgen", "deploy", "research", "custom"]),
+  agentType: z.enum(["coder", "browser", "scraper", "marketing", "leadgen", "deploy", "research", "custom"]),
   input: z.record(z.unknown()).default({}),
   requiresApproval: z.boolean().default(false),
   parentTaskId: z.string().optional(),
@@ -41,5 +41,22 @@ export const SendMessageSchema = z.object({
   taskId: z.string().optional(),
 });
 
+export const ScrapeRequestSchema = z.object({
+  url: z.string().url(),
+  engine: z.enum(["playwright", "scrapling", "auto"]).default("auto"),
+  solveCloudflare: z.boolean().default(true),
+  humanize: z.boolean().default(true),
+  timeout: z.number().default(120000),
+  extractSelector: z.string().optional(),
+  screenshot: z.boolean().default(false),
+});
+
+export const InstagramScrapeSchema = z.object({
+  username: z.string().min(1),
+  engine: z.enum(["playwright", "scrapling", "auto"]).default("auto"),
+});
+
 export type CreateTaskInput = z.infer<typeof CreateTaskSchema>;
 export type ApprovalInput = z.infer<typeof ApprovalSchema>;
+export type ScrapeRequestInput = z.infer<typeof ScrapeRequestSchema>;
+export type InstagramScrapeInput = z.infer<typeof InstagramScrapeSchema>;

@@ -1,4 +1,5 @@
 import type { ProxyConfig } from "@atlas/shared";
+import { PROXY_ROTATING_SUFFIX_MIN, PROXY_ROTATING_SUFFIX_MAX } from "@atlas/shared";
 import { logger } from "../logger.js";
 
 interface WebshareProxy {
@@ -71,11 +72,11 @@ export class ProxyManager {
       };
     }
 
-    // Fallback: use Webshare rotating endpoint
+    // Fallback: use Webshare rotating endpoint with username rotation
     if (this.defaultUsername && this.defaultPassword) {
       return {
         server: "http://p.webshare.io:80",
-        username: this.defaultUsername,
+        username: this.getRotatingUsername(),
         password: this.defaultPassword,
         rotationType: "per_request",
       };
@@ -110,6 +111,30 @@ export class ProxyManager {
       };
     }
     return this.getProxy();
+  }
+
+  /**
+   * Get a proxy with rotating username suffix (-1 to -20).
+   * Webshare rotating proxies require this suffix for IP rotation.
+   */
+  async getRotatingProxy(): Promise<ProxyConfig> {
+    const proxy = await this.getProxy();
+    // Ensure rotating username suffix is applied
+    if (proxy.server && !proxy.username.match(/-\d+$/)) {
+      proxy.username = this.getRotatingUsername();
+    }
+    return proxy;
+  }
+
+  /**
+   * Generate username with random rotation suffix.
+   * Each suffix (-1 to -20) routes through a different IP pool.
+   */
+  private getRotatingUsername(): string {
+    const suffix =
+      Math.floor(Math.random() * (PROXY_ROTATING_SUFFIX_MAX - PROXY_ROTATING_SUFFIX_MIN + 1)) +
+      PROXY_ROTATING_SUFFIX_MIN;
+    return `${this.defaultUsername}-${suffix}`;
   }
 
   getStats() {

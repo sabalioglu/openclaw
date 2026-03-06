@@ -1,6 +1,7 @@
 export type TaskStatus = "pending" | "queued" | "running" | "waiting_approval" | "completed" | "failed" | "cancelled";
 export type TaskPriority = "critical" | "high" | "medium" | "low";
-export type AgentType = "coder" | "browser" | "marketing" | "leadgen" | "deploy" | "research" | "custom";
+export type AgentType = "coder" | "browser" | "scraper" | "marketing" | "leadgen" | "deploy" | "research" | "custom";
+export type ScrapingEngine = "playwright" | "scrapling" | "auto";
 export type LLMProvider = "anthropic" | "openai" | "google" | "local";
 export type NotificationChannel = "telegram" | "whatsapp" | "web" | "all";
 export type ApprovalStatus = "pending" | "approved" | "rejected" | "auto_approved";
@@ -160,4 +161,69 @@ export interface CampaignMetrics {
   clicked: number;
   converted: number;
   revenue: number;
+}
+
+// --- Scraping types ---
+
+export interface ScrapeRequest {
+  url: string;
+  engine: ScrapingEngine;
+  proxy?: ProxyConfig;
+  solveCloudflare?: boolean;
+  humanize?: boolean;
+  timeout?: number;
+  extractSelector?: string;
+  screenshot?: boolean;
+}
+
+export interface ScrapeResult {
+  success: boolean;
+  url: string;
+  title?: string;
+  html?: string;
+  htmlLength?: number;
+  content?: string;
+  extracted?: unknown[];
+  screenshot?: string;
+  engine: ScrapingEngine;
+  proxyUsername?: string;
+  loadTimeMs?: number;
+  bandwidthBytes?: number;
+  costUsd?: number;
+  error?: string;
+}
+
+export interface InstagramProfile {
+  username: string;
+  fullName?: string;
+  bio?: string;
+  followerCount?: number;
+  followingCount?: number;
+  postCount?: number;
+  isVerified?: boolean;
+  profilePicUrl?: string;
+  externalUrl?: string;
+  isPrivate?: boolean;
+}
+
+export interface InstagramScrapeResult {
+  success: boolean;
+  profile?: InstagramProfile;
+  error?: string;
+  engine: ScrapingEngine;
+  costUsd?: number;
+}
+
+export interface BandwidthCost {
+  bytes: number;
+  megabytes: number;
+  costUsd: number;
+  costPerGb: number;
+}
+
+export interface ProxyCostTracker {
+  totalBandwidthBytes: number;
+  totalCostUsd: number;
+  requestCount: number;
+  sessionStart: Date;
 }

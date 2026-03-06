@@ -112,6 +112,18 @@ else
   warn "Postgres: Not ready"
 fi
 
+if curl -s http://localhost:3002/health | grep -q "ok"; then
+  log "Scrapling: OK"
+else
+  warn "Scrapling: Not ready yet (building Chromium takes a while)"
+fi
+
+if curl -s http://localhost:3001/health | grep -q "ok"; then
+  log "Playwright: OK"
+else
+  warn "Playwright: Not ready yet"
+fi
+
 echo ""
 echo "=================================="
 echo "  ATLAS Setup Complete!"

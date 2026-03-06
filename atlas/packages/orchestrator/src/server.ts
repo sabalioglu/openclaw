@@ -7,6 +7,7 @@ import type { TaskQueue } from "./queue/task-queue.js";
 import type { AgentPool } from "./agents/agent-pool.js";
 import type { NotificationRouter } from "./notifications/router.js";
 import type { WebSocketNotifier } from "./notifications/websocket.js";
+import type { CostTracker } from "./tools/cost-tracker.js";
 import type { Database } from "./db.js";
 import { logger } from "./logger.js";
 
@@ -16,6 +17,7 @@ interface ServerDeps {
   notificationRouter: NotificationRouter;
   db: Database;
   wsNotifier: WebSocketNotifier;
+  costTracker?: CostTracker;
 }
 
 export function createServer(deps: ServerDeps) {
@@ -181,6 +183,20 @@ export function createServer(deps: ServerDeps) {
     try {
       const result = await deps.db.client.query("SELECT * FROM campaigns ORDER BY created_at DESC");
       res.json({ campaigns: result.rows });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  // ---- Scrape Cost API ----
+  app.get("/api/scrape-costs", async (req, res) => {
+    try {
+      const { hours } = req.query;
+      const stats = deps.costTracker
+        ? await deps.costTracker.getStats(Number(hours) || 24)
+        : null;
+      const session = deps.costTracker?.getSessionStats();
+      res.json({ stats, session });
     } catch (err: any) {
       res.status(500).json({ error: err.message });
     }

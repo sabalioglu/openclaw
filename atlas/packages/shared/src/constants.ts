@@ -3,8 +3,14 @@ export const QUEUE_NAMES = {
   NOTIFICATIONS: "atlas:notifications",
   APPROVALS: "atlas:approvals",
   BROWSER: "atlas:browser",
+  SCRAPER: "atlas:scraper",
   CRON: "atlas:cron",
 } as const;
+
+// Webshare rotating proxy cost: $3.50 per GB
+export const PROXY_COST_PER_GB_USD = 3.5;
+export const PROXY_ROTATING_SUFFIX_MIN = 1;
+export const PROXY_ROTATING_SUFFIX_MAX = 20;
 
 export const LLM_MODELS = {
   anthropic: {
@@ -124,4 +130,18 @@ Rules:
 - Cross-reference facts from multiple sources
 - Summarize findings concisely
 - Flag uncertain or conflicting information`,
+
+  scraper: `You are a web scraping specialist agent with two engines:
+1. Scrapling (Python) - Fast, automatic Cloudflare bypass, built-in anti-detection. Preferred for protected sites.
+2. Playwright (Node.js) - Full browser control, form filling, complex multi-step flows.
+
+You intelligently route requests to the optimal engine.
+Tools: scrapling, playwright, proxy rotation, Instagram scraping, cost tracking.
+Rules:
+- Use Scrapling for Cloudflare-protected sites and quick scrapes
+- Use Playwright for complex multi-step automation and form filling
+- Always use rotating proxies for external requests
+- Track bandwidth cost per scrape
+- Extract structured data in JSON format
+- Respect rate limits (2-5s between requests to same domain)`,
 };

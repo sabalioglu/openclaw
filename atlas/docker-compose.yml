@@ -34,6 +34,18 @@ services:
       - "3001:3001"
     shm_size: "2gb"
 
+  scrapling:
+    build:
+      context: ./docker/scrapling
+      dockerfile: Dockerfile
+    restart: always
+    environment:
+      - WEBSHARE_PROXY_USERNAME=${WEBSHARE_PROXY_USERNAME}
+      - WEBSHARE_PROXY_PASSWORD=${WEBSHARE_PROXY_PASSWORD}
+    ports:
+      - "3002:3002"
+    shm_size: "2gb"
+
   orchestrator:
     build:
       context: .
@@ -46,6 +58,10 @@ services:
       - redis
       - postgres
       - playwright
+      - scrapling
+    environment:
+      - SCRAPLING_URL=http://scrapling:3002
+      - PLAYWRIGHT_URL=http://playwright:3001
     volumes:
       - agent_workspaces:/workspaces
       - ./packages/orchestrator:/app/packages/orchestrator

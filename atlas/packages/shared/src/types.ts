@@ -2,8 +2,8 @@ export type TaskStatus = "pending" | "queued" | "running" | "waiting_approval" |
 export type TaskPriority = "critical" | "high" | "medium" | "low";
 export type AgentType = "coder" | "browser" | "scraper" | "marketing" | "leadgen" | "deploy" | "research" | "custom";
 export type ScrapingEngine = "playwright" | "scrapling" | "auto";
-export type LLMProvider = "anthropic" | "openai" | "google" | "groq" | "deepseek" | "alibaba" | "local";
-export type NotificationChannel = "telegram" | "whatsapp" | "web" | "all";
+export type LLMProvider = "anthropic" | "openai" | "google" | "groq" | "deepseek" | "alibaba" | "nvidia" | "local";
+export type NotificationChannel = "telegram" | "whatsapp" | "googlechat" | "web" | "all";
 export type ApprovalStatus = "pending" | "approved" | "rejected" | "auto_approved";
 
 export interface Task {
@@ -256,4 +256,109 @@ export interface CouncilVerdict {
   totalTokens: number;
   synthesizedBy: CouncilMember;
   timestamp: Date;
+}
+
+// --- Provider Config (OpenClaw-inspired auto-enable pattern) ---
+
+export type TransportMode = "sse" | "websocket" | "auto";
+
+export interface ProviderConfig {
+  provider: LLMProvider;
+  enabled: boolean;
+  apiKey?: string;
+  baseURL?: string;
+  apiType: "anthropic" | "openai-compatible" | "google" | "custom";
+  transport: TransportMode;
+  contextWindow: number;
+  maxOutputTokens: number;
+  models: {
+    powerful: string;
+    balanced: string;
+    fast: string;
+  };
+  params?: Record<string, unknown>;
+}
+
+export interface AuthProfile {
+  id: string;
+  provider: LLMProvider;
+  apiKey: string;
+  baseURL?: string;
+  priority: number;
+  cooldownUntil?: Date;
+  failCount: number;
+  lastUsed?: Date;
+}
+
+// --- Tool Architecture (Pi-inspired adapter pattern) ---
+
+export type ToolCategory = "filesystem" | "browser" | "scraping" | "coding" | "messaging" | "deploy" | "research" | "custom";
+
+export interface ToolDefinition {
+  name: string;
+  description: string;
+  category: ToolCategory;
+  parameters: Record<string, unknown>;
+  requiresApproval?: boolean;
+  allowedAgentTypes?: AgentType[];
+  blockedAgentTypes?: AgentType[];
+}
+
+export interface ToolExecutionResult {
+  success: boolean;
+  output: unknown;
+  error?: string;
+  durationMs: number;
+  costUsd?: number;
+}
+
+// --- Session Persistence (Pi-inspired JSONL + compaction) ---
+
+export interface SessionEntry {
+  id: string;
+  parentId?: string;
+  role: "system" | "user" | "assistant" | "tool";
+  content: string;
+  toolCalls?: ToolCall[];
+  toolResults?: ToolResult[];
+  timestamp: Date;
+  tokenCount?: number;
+}
+
+export interface SessionState {
+  id: string;
+  agentId: string;
+  taskId?: string;
+  entries: SessionEntry[];
+  totalTokens: number;
+  compactedAt?: Date;
+  compactionCount: number;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface CompactionResult {
+  originalTokens: number;
+  compactedTokens: number;
+  summaryLength: number;
+  entriesRemoved: number;
+}
+
+// --- Google Chat Channel ---
+
+export interface GoogleChatConfig {
+  serviceAccountKey: string; // path or inline JSON
+  projectNumber: string;
+  audienceType: "url" | "project_number";
+  webhookPath: string;
+  typingIndicator: "none" | "message" | "reaction";
+  mentionRequired: boolean; // for group spaces
+}
+
+export interface GoogleChatMessage {
+  spaceId: string;
+  userId?: string;
+  text: string;
+  threadId?: string;
+  isDM: boolean;
 }

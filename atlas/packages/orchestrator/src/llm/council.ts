@@ -25,6 +25,7 @@ const DEFAULT_COUNCIL: CouncilMember[] = [
   { provider: "google", model: LLM_MODELS.google.balanced, role: "analyst" },
   { provider: "deepseek", model: LLM_MODELS.deepseek.balanced, role: "reasoner" },
   { provider: "groq", model: LLM_MODELS.groq.powerful, role: "critic" },
+  { provider: "nvidia", model: LLM_MODELS.nvidia.balanced, role: "optimizer" },
 ];
 
 const COUNCIL_MEMBER_PROMPT = `You are a council member with the role of "{role}".
@@ -154,8 +155,9 @@ export class Council {
       { provider: "anthropic", model: LLM_MODELS.anthropic.powerful, role: "architect" },
       { provider: "google", model: LLM_MODELS.google.powerful, role: "analyst" },
       { provider: "deepseek", model: LLM_MODELS.deepseek.powerful, role: "reasoner" },
+      { provider: "nvidia", model: LLM_MODELS.nvidia.powerful, role: "optimizer" },
       { provider: "groq", model: LLM_MODELS.groq.powerful, role: "critic" },
-      { provider: "alibaba", model: LLM_MODELS.alibaba.powerful, role: "optimizer" },
+      { provider: "alibaba", model: LLM_MODELS.alibaba.powerful, role: "security" },
     ];
     return this.deliberate(taskDescription, context, deepMembers);
   }

@@ -43,6 +43,11 @@ export const LLM_MODELS = {
     balanced: "qwen-turbo",
     fast: "qwen-turbo",
   },
+  nvidia: {
+    powerful: "nvidia/llama-3.1-nemotron-70b-instruct",
+    balanced: "meta/llama-3.3-70b-instruct",
+    fast: "nvidia/mistral-nemo-minitron-8b-8k-instruct",
+  },
 } as const;
 
 export const COST_PER_1K_TOKENS: Record<string, { input: number; output: number }> = {
@@ -66,7 +71,36 @@ export const COST_PER_1K_TOKENS: Record<string, { input: number; output: number 
   // Alibaba (Qwen via DashScope / Alibaba Coding Plan)
   "qwen-plus": { input: 0.0004, output: 0.0012 },
   "qwen-turbo": { input: 0.0001, output: 0.0003 },
+  // NVIDIA NIM (OpenAI-compatible)
+  "nvidia/llama-3.1-nemotron-70b-instruct": { input: 0.00054, output: 0.00054 },
+  "meta/llama-3.3-70b-instruct": { input: 0.00054, output: 0.00054 },
+  "nvidia/mistral-nemo-minitron-8b-8k-instruct": { input: 0.0001, output: 0.0001 },
 };
+
+// Provider defaults - auto-enable when env key is set (OpenClaw pattern)
+export const PROVIDER_DEFAULTS: Record<string, { baseURL?: string; contextWindow: number; maxOutputTokens: number }> = {
+  anthropic: { contextWindow: 200000, maxOutputTokens: 8192 },
+  openai: { contextWindow: 128000, maxOutputTokens: 16384 },
+  google: { contextWindow: 1000000, maxOutputTokens: 8192 },
+  groq: { baseURL: "https://api.groq.com/openai/v1", contextWindow: 131072, maxOutputTokens: 8192 },
+  deepseek: { baseURL: "https://api.deepseek.com", contextWindow: 128000, maxOutputTokens: 8192 },
+  alibaba: { baseURL: "https://dashscope-intl.aliyuncs.com/compatible-mode/v1", contextWindow: 131072, maxOutputTokens: 8192 },
+  nvidia: { baseURL: "https://integrate.api.nvidia.com/v1", contextWindow: 131072, maxOutputTokens: 4096 },
+};
+
+// Auth rotation: max failures before cooldown, cooldown duration
+export const AUTH_ROTATION = {
+  MAX_FAILURES: 3,
+  COOLDOWN_MS: 5 * 60 * 1000, // 5 minutes
+  RETRY_DELAY_MS: 1000,
+} as const;
+
+// Session compaction threshold (Pi-inspired)
+export const SESSION_COMPACTION = {
+  THRESHOLD_RATIO: 0.7, // compact at 70% of context window
+  MAX_TOKENS_DEFAULT: 80000,
+  SUMMARY_MAX_TOKENS: 2048,
+} as const;
 
 export const AUTONOMY_THRESHOLDS = {
   AUTO_APPROVE_ALL: 100,

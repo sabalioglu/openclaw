@@ -10,6 +10,9 @@ import type { WebSocketNotifier } from "./notifications/websocket.js";
 import type { CostTracker } from "./tools/cost-tracker.js";
 import type { Council } from "./llm/council.js";
 import type { LLMHub } from "./llm/hub.js";
+import type { ToolRegistry } from "./tools/tool-registry.js";
+import type { SessionManager } from "./sessions/session-manager.js";
+import type { GoogleChatNotifier } from "./notifications/googlechat.js";
 import type { Database } from "./db.js";
 import { logger } from "./logger.js";
 
@@ -22,6 +25,9 @@ interface ServerDeps {
   costTracker?: CostTracker;
   council?: Council;
   llmHub?: LLMHub;
+  toolRegistry?: ToolRegistry;
+  sessionManager?: SessionManager;
+  googleChatNotifier?: GoogleChatNotifier;
 }
 
 export function createServer(deps: ServerDeps) {
@@ -231,7 +237,71 @@ export function createServer(deps: ServerDeps) {
   // ---- LLM Providers API ----
   app.get("/api/llm/providers", (_req, res) => {
     const providers = deps.llmHub?.getAvailableProviders() || [];
-    res.json({ providers, count: providers.length });
+    const configs = deps.llmHub?.getProviderConfigs() || [];
+    res.json({ providers, configs, count: providers.length });
+  });
+
+  // ---- Tool Registry API ----
+  app.get("/api/tools", (req, res) => {
+    if (!deps.toolRegistry) return res.json({ tools: [], count: 0 });
+    const { agentType, category } = req.query;
+    let tools;
+    if (agentType) {
+      tools = deps.toolRegistry.getToolsForAgent(agentType as any);
+    } else if (category) {
+      tools = deps.toolRegistry.getToolsByCategory(category as any);
+    } else {
+      tools = deps.toolRegistry.getAllTools();
+    }
+    res.json({ tools, count: tools.length });
+  });
+
+  // ---- Session API ----
+  app.get("/api/sessions/:sessionId", async (req, res) => {
+    if (!deps.sessionManager) return res.status(503).json({ error: "Session manager not available" });
+    try {
+      const session = await deps.sessionManager.getOrCreate(req.params.sessionId);
+      res.json({
+        session: {
+          id: session.id,
+          agentId: session.agentId,
+          taskId: session.taskId,
+          entryCount: session.entries.length,
+          totalTokens: session.totalTokens,
+          compactionCount: session.compactionCount,
+          createdAt: session.createdAt,
+          updatedAt: session.updatedAt,
+        },
+      });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.post("/api/sessions/:sessionId/compact", async (req, res) => {
+    if (!deps.sessionManager) return res.status(503).json({ error: "Session manager not available" });
+    try {
+      const result = await deps.sessionManager.compact(req.params.sessionId);
+      res.json({ success: true, result });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  // ---- Google Chat Webhook ----
+  app.post("/googlechat", (req, res) => {
+    if (!deps.googleChatNotifier) return res.status(503).json({ error: "Google Chat not configured" });
+    try {
+      const message = deps.googleChatNotifier.handleWebhook(req.body);
+      if (message) {
+        logger.info({ spaceId: message.spaceId, isDM: message.isDM }, "Google Chat message received");
+        // Future: route to agent or command handler
+      }
+      res.json({ text: "" }); // Google Chat expects a response
+    } catch (err: any) {
+      logger.error({ error: err.message }, "Google Chat webhook error");
+      res.status(500).json({ error: err.message });
+    }
   });
 
   // ---- Health ----

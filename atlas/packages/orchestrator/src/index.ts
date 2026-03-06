@@ -8,8 +8,11 @@ import { ProxyManager } from "./tools/proxy-manager.js";
 import { BrowserTool } from "./tools/browser.js";
 import { ScraplingTool } from "./tools/scrapling.js";
 import { CostTracker } from "./tools/cost-tracker.js";
+import { ToolRegistry } from "./tools/tool-registry.js";
+import { SessionManager } from "./sessions/session-manager.js";
 import { TelegramNotifier } from "./notifications/telegram.js";
 import { WhatsAppNotifier } from "./notifications/whatsapp.js";
+import { GoogleChatNotifier } from "./notifications/googlechat.js";
 import { WebSocketNotifier } from "./notifications/websocket.js";
 import { NotificationRouter } from "./notifications/router.js";
 import { CronScheduler } from "./queue/cron-scheduler.js";
@@ -30,6 +33,13 @@ async function main() {
   const council = new Council(llmHub);
   logger.info(`Council initialized with ${llmHub.getAvailableProviders().length} providers`);
 
+  // Tool registry (Pi-inspired adapter pattern)
+  const toolRegistry = new ToolRegistry();
+
+  // Session manager (Pi-inspired JSONL persistence + auto-compaction)
+  const sessionManager = new SessionManager(llmHub);
+  await sessionManager.initialize();
+
   const proxyManager = new ProxyManager();
   await proxyManager.initialize();
 
@@ -43,9 +53,27 @@ async function main() {
   const scraplingHealthy = await scraplingTool.healthCheck();
   logger.info(`Scrapling service: ${scraplingHealthy ? "OK" : "not available (will retry on demand)"}`);
 
+  // Register tools in registry
+  toolRegistry.register(
+    { name: "browser", description: "Web browser automation via Playwright", category: "browser", parameters: { url: { type: "string" } } },
+    async (args) => {
+      const result = await browserTool.browse({ url: args.url as string, proxy: undefined });
+      return { success: true, output: result, durationMs: 0 };
+    }
+  );
+  toolRegistry.register(
+    { name: "scrapling", description: "Web scraping with Cloudflare bypass", category: "scraping", parameters: { url: { type: "string" } }, allowedAgentTypes: ["scraper", "browser", "research"] },
+    async (args) => {
+      const result = await scraplingTool.scrape(args.url as string);
+      return { success: true, output: result, durationMs: 0 };
+    }
+  );
+  logger.info(`Tool registry: ${toolRegistry.getToolCount()} tools registered`);
+
   // Initialize notification channels
   const telegramNotifier = new TelegramNotifier();
   const whatsappNotifier = new WhatsAppNotifier();
+  const googleChatNotifier = new GoogleChatNotifier();
   const wsNotifier = new WebSocketNotifier();
 
   const notificationRouter = new NotificationRouter({
@@ -53,6 +81,10 @@ async function main() {
     whatsapp: whatsappNotifier,
     web: wsNotifier,
   });
+
+  if (googleChatNotifier.isConfigured()) {
+    logger.info("Google Chat notification channel configured");
+  }
 
   // Initialize agent pool
   const agentPool = new AgentPool({
@@ -79,6 +111,9 @@ async function main() {
     costTracker,
     council,
     llmHub,
+    toolRegistry,
+    sessionManager,
+    googleChatNotifier,
   });
 
   // Connect WebSocket notifier to server
@@ -94,6 +129,10 @@ async function main() {
   });
 
   whatsappNotifier.onApproval((taskId, approved, message) => {
+    taskQueue.handleApproval(taskId, approved, message);
+  });
+
+  googleChatNotifier.onApproval((taskId, approved, message) => {
     taskQueue.handleApproval(taskId, approved, message);
   });
 

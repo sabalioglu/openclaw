@@ -1,0 +1,21 @@
+{
+  "name": "atlas",
+  "version": "1.0.0",
+  "private": true,
+  "description": "ATLAS - Autonomous Task & Launch Agent System",
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "start": "turbo run start",
+    "orchestrator": "npm -w packages/orchestrator run start",
+    "dashboard": "npm -w packages/dashboard run dev",
+    "setup": "bash scripts/setup.sh",
+    "deploy": "bash scripts/deploy.sh"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

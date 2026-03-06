@@ -1,0 +1,67 @@
+version: "3.9"
+
+services:
+  redis:
+    image: redis:7-alpine
+    restart: always
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    command: redis-server --appendonly yes
+
+  postgres:
+    image: postgres:16-alpine
+    restart: always
+    environment:
+      POSTGRES_USER: atlas
+      POSTGRES_PASSWORD: atlas
+      POSTGRES_DB: atlas
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+
+  playwright:
+    build:
+      context: ./docker/playwright
+      dockerfile: Dockerfile
+    restart: always
+    environment:
+      - WEBSHARE_PROXY_USERNAME=${WEBSHARE_PROXY_USERNAME}
+      - WEBSHARE_PROXY_PASSWORD=${WEBSHARE_PROXY_PASSWORD}
+    ports:
+      - "3001:3001"
+    shm_size: "2gb"
+
+  orchestrator:
+    build:
+      context: .
+      dockerfile: packages/orchestrator/Dockerfile
+    restart: always
+    env_file: .env
+    ports:
+      - "4000:4000"
+    depends_on:
+      - redis
+      - postgres
+      - playwright
+    volumes:
+      - agent_workspaces:/workspaces
+      - ./packages/orchestrator:/app/packages/orchestrator
+
+  dashboard:
+    build:
+      context: .
+      dockerfile: packages/dashboard/Dockerfile
+    restart: always
+    env_file: .env
+    ports:
+      - "3000:3000"
+    depends_on:
+      - orchestrator
+
+volumes:
+  redis_data:
+  pg_data:
+  agent_workspaces:

@@ -1,0 +1,205 @@
+import express from "express";
+import cors from "cors";
+import { createServer as createHttpServer } from "http";
+import { WebSocketServer } from "ws";
+import { CreateTaskSchema, ApprovalSchema } from "@atlas/shared";
+import type { TaskQueue } from "./queue/task-queue.js";
+import type { AgentPool } from "./agents/agent-pool.js";
+import type { NotificationRouter } from "./notifications/router.js";
+import type { WebSocketNotifier } from "./notifications/websocket.js";
+import type { Database } from "./db.js";
+import { logger } from "./logger.js";
+
+interface ServerDeps {
+  taskQueue: TaskQueue;
+  agentPool: AgentPool;
+  notificationRouter: NotificationRouter;
+  db: Database;
+  wsNotifier: WebSocketNotifier;
+}
+
+export function createServer(deps: ServerDeps) {
+  const app = express();
+  const server = createHttpServer(app);
+  const wss = new WebSocketServer({ server, path: "/ws" });
+
+  app.use(cors());
+  app.use(express.json({ limit: "10mb" }));
+
+  // Auth middleware
+  app.use("/api", (req, res, next) => {
+    const secret = process.env.DASHBOARD_SECRET;
+    if (!secret) return next(); // No auth in dev
+
+    const token = req.headers.authorization?.replace("Bearer ", "");
+    if (token !== secret) {
+      return res.status(401).json({ error: "Unauthorized" });
+    }
+    next();
+  });
+
+  // ---- Task API ----
+  app.post("/api/tasks", async (req, res) => {
+    try {
+      const input = CreateTaskSchema.parse(req.body);
+      const task = await deps.taskQueue.addTask(input);
+      res.json({ success: true, task });
+    } catch (err: any) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
+  app.get("/api/tasks", async (req, res) => {
+    try {
+      const { status, agentType, limit } = req.query;
+      let query = "SELECT * FROM tasks";
+      const conditions: string[] = [];
+      const params: any[] = [];
+
+      if (status) {
+        conditions.push(`status = $${params.length + 1}`);
+        params.push(status);
+      }
+      if (agentType) {
+        conditions.push(`agent_type = $${params.length + 1}`);
+        params.push(agentType);
+      }
+
+      if (conditions.length > 0) {
+        query += " WHERE " + conditions.join(" AND ");
+      }
+      query += " ORDER BY created_at DESC";
+      query += ` LIMIT $${params.length + 1}`;
+      params.push(Number(limit) || 50);
+
+      const result = await deps.db.client.query(query, params);
+      res.json({ tasks: result.rows });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.get("/api/tasks/:id", async (req, res) => {
+    try {
+      const result = await deps.db.client.query("SELECT * FROM tasks WHERE id = $1", [req.params.id]);
+      if (result.rows.length === 0) return res.status(404).json({ error: "Task not found" });
+      res.json({ task: result.rows[0] });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.get("/api/tasks/:id/logs", async (req, res) => {
+    try {
+      const result = await deps.db.client.query(
+        "SELECT * FROM task_logs WHERE task_id = $1 ORDER BY created_at ASC",
+        [req.params.id]
+      );
+      res.json({ logs: result.rows });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  // ---- Approval API ----
+  app.post("/api/approvals", async (req, res) => {
+    try {
+      const input = ApprovalSchema.parse(req.body);
+      await deps.taskQueue.handleApproval(input.taskId, input.approved, input.message);
+      res.json({ success: true });
+    } catch (err: any) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
+  // ---- Agent API ----
+  app.get("/api/agents", (_req, res) => {
+    res.json({ agents: deps.agentPool.getAgents() });
+  });
+
+  // ---- Stats API ----
+  app.get("/api/stats", async (_req, res) => {
+    try {
+      const queueStats = await deps.taskQueue.getQueueStats();
+      const taskStats = await deps.db.client.query(`
+        SELECT
+          COUNT(*) as total,
+          COUNT(*) FILTER (WHERE status = 'completed') as completed,
+          COUNT(*) FILTER (WHERE status = 'failed') as failed,
+          COUNT(*) FILTER (WHERE status = 'running') as running,
+          COUNT(*) FILTER (WHERE status = 'pending') as pending
+        FROM tasks
+      `);
+      const leadStats = await deps.db.client.query(`
+        SELECT COUNT(*) as total, AVG(score) as avg_score FROM leads
+      `);
+
+      res.json({
+        queue: queueStats,
+        tasks: taskStats.rows[0],
+        leads: leadStats.rows[0],
+        agents: deps.agentPool.getAgents().length,
+      });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  // ---- Leads API ----
+  app.get("/api/leads", async (req, res) => {
+    try {
+      const { status, minScore, limit } = req.query;
+      let query = "SELECT * FROM leads";
+      const conditions: string[] = [];
+      const params: any[] = [];
+
+      if (status) {
+        conditions.push(`status = $${params.length + 1}`);
+        params.push(status);
+      }
+      if (minScore) {
+        conditions.push(`score >= $${params.length + 1}`);
+        params.push(Number(minScore));
+      }
+
+      if (conditions.length > 0) {
+        query += " WHERE " + conditions.join(" AND ");
+      }
+      query += " ORDER BY score DESC, created_at DESC";
+      query += ` LIMIT $${params.length + 1}`;
+      params.push(Number(limit) || 100);
+
+      const result = await deps.db.client.query(query, params);
+      res.json({ leads: result.rows });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  // ---- Campaigns API ----
+  app.get("/api/campaigns", async (_req, res) => {
+    try {
+      const result = await deps.db.client.query("SELECT * FROM campaigns ORDER BY created_at DESC");
+      res.json({ campaigns: result.rows });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  // ---- Health ----
+  app.get("/health", (_req, res) => {
+    res.json({ status: "ok", uptime: process.uptime(), timestamp: new Date().toISOString() });
+  });
+
+  // ---- Notification test ----
+  app.post("/api/notify", async (req, res) => {
+    try {
+      await deps.notificationRouter.broadcast(req.body);
+      res.json({ success: true });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  return { app, server, wss };
+}
